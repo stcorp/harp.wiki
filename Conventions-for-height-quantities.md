@@ -1,0 +1,43 @@
+Quantities that define a height always use a specific reference point with regard to which the height is provided. In order to have harmonized values for these height quantities (which is one of the main purposes of HARP) it is important to have strict definitions on these reference points.
+
+Generally, there are four different reference heights that can be distinguished:
+- reference ellipsoid
+- geoid
+- mean sea level (MSL)
+- surface (=[topography](https://en.wikipedia.org/wiki/Topography) or [orography](https://en.wikipedia.org/wiki/Orography))
+
+This reference height is formally described by the concept of a vertical datum, wich is the vertical part of a [geodetic datum](https://en.wikipedia.org/wiki/Geodetic_datum).
+
+An 'altitude' is the height with mean sea level as the chosen reference surface (see also [ISO 6709](https://en.wikipedia.org/wiki/ISO_6709)). A 'height' is the upwards distance of a point with respect to a chosen reference surface.
+
+The geoid and MSL are quite close (within 2m). Their difference is captured by the [mean dynamic topgraphy (MDT)](http://www.space.dtu.dk/english/Research/Scientific_data_and_models/Global_Mean_Dynamic_topography). The [CF conventions](http://cfconventions.org/Data/cf-standard-names/35/build/cf-standard-name-table.html), for instance, treat MSL and geoid as being the same (see descriptions for standard names for e.g. `cloud_top_altitude`, `ground_level_altitude`, and `surface_altitude`).
+
+The geoid and reference ellipsoid can differ by about [100m](https://en.wikipedia.org/wiki/File:Geoid_height_red_blue_averagebw.png), which can be significant enough that it should be taken into account. There is a common graph (as can be found in [this article](http://gpsworld.com/establishing-orthometric-heights-using-gnss-part-1/) (but also [here](https://www.nrcan.gc.ca/earth-sciences/geomatics/geodetic-reference-systems/9054#_Toc372901503))) that explains the difference between heights relative to the ellipsoid and geoid ('h = H + N' formula). Not only is there a difference between using the reference ellipsoid and geoid as different vertical datums, there is also a difference between using an orthometric height (which follows gravity (and will likely have a different lat/lon for both points)) and a normal height (which follows a 'straight line' (and uses the same lat/lon for both points)). This difference between orthometric and normal height is in practice something that is ignored (lat/lon is kept constant). Note that the terms 'orthometric height' and 'ellipsoid height' is in the graph shown as something related to a point on the earth surface (since the article is about 'surveys'), but the height terms also hold for points above the surface.
+Chapter 6 of [NIMA TR8350.2](http://earth-info.nga.mil/GandG/publications/tr8350.2/wgs84fin.pdf) also discusses these different quantities. For 'h = H + N' they define h as geodetic height (relative to the ellipsoid), H orthometric height (relative to the geoid), and N the geoid undulation. Next to that they consider the formula 'h = H* + zeta`, with H* the [normal height](https://en.wikipedia.org/wiki/Normal_height), and zeta the height anomaly. We currently don't consider normal heights in HARP.
+
+The natural reference for each height depends on the way it was measured. It is what can be considered the 'true' reference. For instance, for GPS systems the natural reference system is the reference ellipsoid, so these heights will be accurate when using the reference ellipsoid as reference and converting it to an altitude would require introduction of a geoid height (that will have to come from a different source), which will introduce additional errors. Similarly, for surface heights (= altitude) that are determined based on gravity, the 'true' reference will be the geoid. For these heights, converting a surface height to a height relative to the reference ellipsoid would require an additional source and thus introduce additional errors.
+
+The problem with the geoid is that it is a dynamic quantity (it changes over time, due to e.g. climate change). The reference ellipsoid has a (more) static definition as defined by [WGS84](https://en.wikipedia.org/wiki/World_Geodetic_System#A_new_World_Geodetic_System:_WGS_84).
+
+Note that the CF conventions treat `height` as quantities relative to 'the surface', but they are ambiguous about what this surface is supposed to be. The description that is provided for `height_above_reference_ellipsoid` seems to imply that they treat both the reference ellipsoid and the geoid as 'surfaces'. This means that the definitions in the CF conventions for e.g. `canopy_height`, `height_at_cloud_top`, etc. are also ambiguous with regard to the vertical datum.
+
+The goal in HARP is to make sure that height variables get harmonized. Specifically, it means making sure that heights that use a different vertical datum (where the difference between the datums is significant) also get a different variable name such that conversions between the two can be implemented.
+In addition, certain restrictions on allowed vertical datums will have to be introduced to keep things manageable (e.g. for the reference ellipsoid definition, HARP will only support WGS84).
+
+The following conventions/questions are currently to be verified/discussed:
+- the vertical geoid/MSL datum is in HARP referenced as 'geoid'. MSL is treated as a separate quantity and not a vertical datum in order to allow defining MDT as the difference between the MSL and the geoid
+- the HARP standard should support a `geoid_height` variable that defines the height of the geoid relative to the WGS84 ellipsoid.
+- HARP currently supports `surface_altitude` (and not `surface_height`). We probably need a quantity that defines the height of the surface (topography) with regard to the reference ellipsoid.
+- the vertical datum that is used as baseline to convert between height quantities will have to be the WGS84 reference ellipsoid. The geoid/MSL/topography are not static enough, and datasets for geoid/msl actually already provide heights relative to the references ellipsoid.
+- HARP will not define which reference datasets (=standards) to use for geoid, MSL, or topography. If there are HARP variables that are relative to geoid, MSL, or topography, then (due to the previous point) a second height variable that defines the height of the geoid/MSL/topopgrahy relative to the WGS84 ellipsoid should provide that definition (e.g. `geoid_height` for the geoid). topography could even be a double step, where both a surface altitude (relative to geoid) and geoid height (relative to ellipsoid) are needed to get a surface height relative to the ellipsoid.
+- `altitude` is defined as relative to the `geoid`. This means we will need another term to define heights relative to the ellipsoid (and there should likely then also be a `*_bounds` version of this quantity).
+- what should be the vertical datum for `cloud_(top_)height`?
+- what should be the vertical datum for `tropopause_height`?
+- [geopotential height](https://en.wikipedia.org/wiki/Geopotential_height) which is not a real height, but a 'gravity-adjusted height', is directly linked to the geopontial and the geoid and should thus be relative to the geoid/MSL. The [conversion between elevation/altitude and geopotential height](https://en.wikipedia.org/wiki/Geopotential_height#Definition) assumes that both quantities use the same vertical reference datum (i.e. Z_g(0) = 0) which is in line with `altitude` being defined relative to the `geoid`.
+
+The ECMWF [IFS model](http://www.ecmwf.int/sites/default/files/elibrary/2015/9208-part-i-observation-processing.pdf) uses a surface pressure and surface geopotential. Section 1.3.1 mentions that the surface pressure matches the surface geopotential which matches the orography.
+
+The [CAMS](http://apps.ecmwf.int/datasets/data/cams-nrealtime/levtype=sfc/) data comes with [Mean Sea Level Pressure (MSLP)](https://en.wikipedia.org/wiki/Atmospheric_pressure) which is different from [Surface Pressure](https://en.wikipedia.org/wiki/Surface_pressure). [ERA Interim](http://apps.ecmwf.int/datasets/data/interim-full-daily/levtype=sfc/) comes with both MSLP and SP.
+
+Some algorithms in HARP (such as those for gravity) are based on [NIMA TR8350.2](http://earth-info.nga.mil/GandG/publications/tr8350.2/wgs84fin.pdf) which assumes WGS84 as reference. And for those algorithms in HARP the altitude is currently used as being relative to the reference ellipsoid (which is incorrect).
+WGS84 defines the reference ellipsoid as the 'geometric or mathematical reference surface' and the geoid as the 'equipotential surface'.
